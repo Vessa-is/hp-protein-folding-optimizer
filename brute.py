@@ -1,47 +1,84 @@
 # brute.py
-# Exhaustive search with early overlap rejection (backtracking)
+# Exact search (depth-first) with early overlap rejection and symmetry reduction.
+# brute_force: no bound.  branch_and_bound: prunes branches that cannot beat the best.
 
 import time
-from protein import MOVES, energy
+from protein import MOVES, volume
 
 
-def brute_force(hp):
-    n = len(hp)
-    best = {"energy": 1, "moves": None}
-    stats = {"valid": 0, "invalid": 0}
+def exact_search(prob, use_bound=True, time_limit=None):
+    if use_bound and not prob.bound_supported():
+        raise ValueError("Branch & Bound needs HP-like parameters "
+                         "(only hh negative). Use mode='hp'.")
+    n = prob.n
+    stats = {"explored": 0, "valid": 0, "invalid": 0, "pruned": 0}
+    future = prob.future_contacts() if use_bound else None
+    hh = prob.params["hh"]
+    compact = prob.params["compact"]
+    pos = {(0, 0, 0): 0}
+    cells = [(0, 0, 0)]
+    moves = []
+    best = {"e": float("inf"), "moves": None}
+    history = []
+    state = {"timed_out": False}
+    start = time.time()
 
-    def dfs(coords, visited, moves):
-        if len(coords) == n:
-            stats["valid"] += 1
-            e = energy(hp, coords)
-            if e < best["energy"]:
-                best["energy"] = e
+    def dfs(k, cell, e):
+        if k == n:
+            total = e + (compact * volume(cells) if compact else 0)
+            if total < best["e"]:
+                best["e"] = total
                 best["moves"] = "".join(moves)
+                history.append((stats["explored"], total))
             return
-        x, y = coords[-1]
-        for m, (dx, dy) in MOVES.items():
-            if not moves and m != "R":  # symmetry reduction: first move fixed
-                continue
-            nxt = (x + dx, y + dy)
-            if nxt in visited:
+        for m in prob.allowed("".join(moves)):
+            if state["timed_out"]:
+                return
+            stats["explored"] += 1
+            if (time_limit is not None and stats["explored"] % 1024 == 0
+                    and time.time() - start > time_limit):
+                state["timed_out"] = True
+                return
+            dx, dy, dz = MOVES[m]
+            nxt = (cell[0] + dx, cell[1] + dy, cell[2] + dz)
+            if nxt in pos or nxt in prob.forbidden:
                 stats["invalid"] += 1
                 continue
-            coords.append(nxt)
-            visited.add(nxt)
+            stats["valid"] += 1
+            e2 = e + prob.delta(pos, k, nxt)
+            if use_bound and e2 + hh * future[k + 1] >= best["e"]:
+                stats["pruned"] += 1      # this whole subtree cannot beat the best
+                continue
+            pos[nxt] = k
+            cells.append(nxt)
             moves.append(m)
-            dfs(coords, visited, moves)
+            dfs(k + 1, nxt, e2)
             moves.pop()
-            visited.remove(nxt)
-            coords.pop()
+            cells.pop()
+            del pos[nxt]
 
-    dfs([(0, 0)], {(0, 0)}, [])
-    return best["energy"], best["moves"], stats["valid"], stats["invalid"]
+    dfs(1, (0, 0, 0), 0)
+    if best["moves"] is None:
+        return None
+    return {"energy": best["e"], "moves": best["moves"],
+            "coords": prob.coords(best["moves"]),
+            "time": time.time() - start, "exact": not state["timed_out"],
+            "history": history, **stats}
+
+
+def brute_force(prob, time_limit=None):
+    return exact_search(prob, use_bound=False, time_limit=time_limit)
+
+
+def branch_and_bound(prob, time_limit=None):
+    return exact_search(prob, use_bound=True, time_limit=time_limit)
 
 
 if __name__ == "__main__":
-    for hp in ["HPPHPH", "HPHPPHHPHPPH", "HPPHPHPHHPPHPH"]:
-        t = time.time()
-        e, moves, valid, invalid = brute_force(hp)
-        print(hp, "| best energy", e, "| moves", moves,
-              "| valid", valid, "| invalid", invalid,
-              "| time", round(time.time() - t, 3), "s")
+    from protein import Problem, random_protein
+    for n in (6, 8, 10):
+        prob = Problem(random_protein(n, 0.5, n))
+        a, b = brute_force(prob), branch_and_bound(prob)
+        print(f"n={n} {prob.chain} | brute: E {a['energy']} explored {a['explored']} "
+              f"{a['time']:.2f}s | B&B: E {b['energy']} explored {b['explored']} "
+              f"pruned {b['pruned']} {b['time']:.2f}s")

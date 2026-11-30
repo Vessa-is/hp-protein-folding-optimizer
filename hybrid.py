@@ -1,52 +1,101 @@
 # hybrid.py
-# Hybrid: Beam Search seeds, then Simulated Annealing refines them
+# Hybrid pipeline:
+#   Beam Search (strong constructive candidates)
+#     -> Genetic Algorithm seeded with them (explore / recombine)
+#       -> Simulated Annealing from the best individuals (local refinement)
+# Evaluation budget split: 30% beam, 40% GA, 30% annealing.
+# If time_limit is given, it is split the same way.
 
 import time
-from beam import beam_search
+from beam import beam_search, beam_width_for_budget
+from genetic import genetic_algorithm
 from annealing import simulated_annealing
 
 
-def hybrid(hp, beam_width=50, n_seeds=5, sa_iterations=5000,
-           t_start=0.8, seed=None):
+def merge_histories(parts):
+    merged, best = [], float("inf")
+    for offset, hist in parts:
+        for idx, e in hist:
+            if e < best:
+                best = e
+                merged.append((offset + idx, e))
+    return merged
+
+
+def hybrid(prob, budget=20000, seed=None, sa_starts=3, time_limit=None):
     start = time.time()
-    b = beam_search(hp, beam_width=beam_width)
-    if b is None:
-        return None
-    explored = b["generated"]
-    valid, invalid = b["valid"], b["invalid"]
-    best = {"energy": b["energy"], "moves": b["moves"]}
-    running = b["energy"]
-    history = [running]
+    b_budget = int(0.3 * budget)
+    g_budget = int(0.4 * budget)
+    s_budget = budget - b_budget - g_budget
+    t_beam = t_ga = t_sa = None
+    if time_limit is not None:
+        t_beam, t_ga, t_sa = 0.3 * time_limit, 0.4 * time_limit, 0.3 * time_limit
+    totals = {"explored": 0, "valid": 0, "invalid": 0, "pruned": 0}
+    parts, stage, offset = [], {}, 0
 
-    for k, moves in enumerate(b["finalists"][:n_seeds]):
-        s = None if seed is None else seed + k
-        r = simulated_annealing(hp, iterations=sa_iterations, t_start=t_start,
-                                seed=s, init_moves=moves)
-        explored += r["proposed"]
-        valid += r["valid"]
-        invalid += r["invalid"]
-        for h in r["history"]:
-            running = min(running, h)
-            history.append(running)
-        if r["energy"] < best["energy"]:
-            best = {"energy": r["energy"], "moves": r["moves"]}
+    def add(r):
+        for key in totals:
+            totals[key] += r.get(key, 0)
 
-    return {"energy": best["energy"], "moves": best["moves"],
-            "time": time.time() - start, "explored": explored,
-            "valid": valid, "invalid": invalid, "history": history}
+    # stage 1: beam search
+    b = beam_search(prob, beam_width=beam_width_for_budget(prob, b_budget),
+                    time_limit=t_beam)
+    seeds = []
+    best_e, best_moves = float("inf"), None
+    if b is not None:
+        add(b)
+        parts.append((0, b["history"]))
+        offset = b["explored"]
+        seeds = b["finalists"][:30]
+        stage["beam"] = b["energy"]
+        best_e, best_moves = b["energy"], b["moves"]
+
+    # stage 2: genetic algorithm seeded with the beam finalists
+    g = genetic_algorithm(prob, budget=g_budget, seed=seed, seeds=seeds,
+                          time_limit=t_ga)
+    add(g)
+    parts.append((offset, g["history"]))
+    offset += g["explored"]
+    stage["ga"] = g["energy"]
+    if g["energy"] < best_e:
+        best_e, best_moves = g["energy"], g["moves"]
+
+    # stage 3: simulated annealing from the strongest GA individuals
+    top = [mv for _, mv in g["population"][:sa_starts]]
+    per = max(1, s_budget // len(top))
+    per_time = None if t_sa is None else t_sa / len(top)
+    sa_best = float("inf")
+    for i, mv in enumerate(top):
+        r = simulated_annealing(prob, budget=per, t_start=0.5,
+                                seed=None if seed is None else seed * 100 + i,
+                                init_moves=mv, time_limit=per_time)
+        add(r)
+        parts.append((offset, r["history"]))
+        offset += r["explored"]
+        sa_best = min(sa_best, r["energy"])
+        if r["energy"] < best_e:
+            best_e, best_moves = r["energy"], r["moves"]
+    stage["sa"] = sa_best
+
+    return {"energy": best_e, "moves": best_moves, "coords": prob.coords(best_moves),
+            "time": time.time() - start, "history": merge_histories(parts),
+            "stage_energies": stage, **totals}
 
 
 if __name__ == "__main__":
+    from protein import Problem, random_protein
     from annealing import simulated_annealing as sa
-    chains = ["HPHPPHHPHPPHPHHPPHPH",
-              "PPHPPHHPPPPHHPPPPHHPPPPHH",
-              "PPPHHPPHHPPPPPHHHHHHHPPHHPPPPHHPPHPP"]
-    for hp in chains:
-        print(f"--- n={len(hp)} ---")
-        bs = beam_search(hp, beam_width=50)
-        print(f"beam width 50     : energy {bs['energy']} | explored {bs['generated']} | {bs['time']:.2f}s")
-        sas = [sa(hp, seed=s) for s in range(5)]
-        print(f"annealing 5 seeds : best {min(r['energy'] for r in sas)} | energies {[r['energy'] for r in sas]}")
-        hs = [hybrid(hp, seed=s) for s in range(5)]
-        print(f"hybrid 5 seeds    : best {min(r['energy'] for r in hs)} | energies {[r['energy'] for r in hs]} "
-              f"| explored {hs[0]['explored']} | {hs[0]['time']:.2f}s")
+    from genetic import genetic_algorithm as ga
+    for n in (20, 30, 50):
+        prob = Problem(random_protein(n, 0.5, n))
+        B = 10000
+        res = {
+            "beam": beam_search(prob, beam_width=beam_width_for_budget(prob, B)),
+            "annealing": sa(prob, budget=B, seed=0),
+            "genetic": ga(prob, budget=B, seed=0),
+            "hybrid": hybrid(prob, budget=B, seed=0),
+        }
+        print(f"--- n={n} (equal budget {B}) ---")
+        for name, r in res.items():
+            print(f"{name:<10} E {r['energy']:>5} | explored {r['explored']:>6} | {r['time']:.2f}s")
+        print("hybrid stages:", res["hybrid"]["stage_energies"])
