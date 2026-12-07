@@ -1,4 +1,4 @@
-=# experiments.py
+# experiments.py
 # Runs every experiment, saves CSV tables and graphs to results/final_<dim>d/.
 # Set QUICK = True for a fast check run; set QUICK = False for the final run.
 
