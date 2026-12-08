@@ -60,22 +60,39 @@ def hybrid(prob, budget=20000, seed=None, sa_starts=3, time_limit=None):
     if g["energy"] < best_e:
         best_e, best_moves = g["energy"], g["moves"]
 
+
     # stage 3: simulated annealing from the strongest GA individuals
     top = [mv for _, mv in g["population"][:sa_starts]]
-    per = max(1, s_budget // len(top))
-    per_time = None if t_sa is None else t_sa / len(top)
-    sa_best = float("inf")
-    for i, mv in enumerate(top):
-        r = simulated_annealing(prob, budget=per, t_start=0.5,
-                                seed=None if seed is None else seed * 100 + i,
-                                init_moves=mv, time_limit=per_time)
-        add(r)
-        parts.append((offset, r["history"]))
-        offset += r["explored"]
-        sa_best = min(sa_best, r["energy"])
-        if r["energy"] < best_e:
-            best_e, best_moves = r["energy"], r["moves"]
+
+    # If GA has no individuals, fall back to the best available structure.
+    if not top and best_moves is not None:
+        top = [best_moves]
+
+    sa_best = best_e
+
+    if top:
+        per = max(1, s_budget // len(top))
+        per_time = None if t_sa is None else t_sa / len(top)
+
+        for i, mv in enumerate(top):
+            r = simulated_annealing(
+                prob,
+                budget=per,
+                t_start=0.5,
+                seed=None if seed is None else seed * 100 + i,
+                init_moves=mv,
+                time_limit=per_time
+            )
+            add(r)
+            parts.append((offset, r["history"]))
+            offset += r["explored"]
+            sa_best = min(sa_best, r["energy"])
+
+            if r["energy"] < best_e:
+                best_e, best_moves = r["energy"], r["moves"]
+
     stage["sa"] = sa_best
+
 
     return {"energy": best_e, "moves": best_moves, "coords": prob.coords(best_moves),
             "time": time.time() - start, "history": merge_histories(parts),

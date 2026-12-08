@@ -1,0 +1,7 @@
+exp,algorithm,label,n,dim,mode,sequence,chain,seed,param,energy,time_s,explored,valid,invalid,valid_pct,pruned,eliminated_pct,searched_log10,exact,peak_kb,moves
+pruning,Brute force,50% H,6,3,hp,QWRYWC,PHPPHH,0,,-1,0.0007,154,123,31,79.87,0,95.89333333,-1.39,True,,RRULU
+pruning,Branch & Bound,50% H,6,3,hp,QWRYWC,PHPPHH,0,,-1,0.0001,19,16,3,84.21,8,99.49333333,-2.3,True,,RRULU
+pruning,Brute force,50% H,8,3,hp,PVFYTQYE,PHHPPPPP,0,,0,0.0139,2978,2357,621,79.15,0,96.82346667,-1.5,True,,RRRRRRR
+pruning,Branch & Bound,50% H,8,3,hp,PVFYTQYE,PHHPPPPP,0,,0,0.0001,13,13,0,100.0,6,99.98613333,-3.86,True,,RRRRRRR
+pruning,Brute force,50% H,10,3,hp,GWVFPLMNSG,PHHHPHHPPP,0,,-2,0.2356,63670,50450,13220,79.24,0,97.28341333,-1.57,True,,RRRULLUUU
+pruning,Branch & Bound,50% H,10,3,hp,GWVFPLMNSG,PHHHPHHPPP,0,,-2,0.0011,274,205,69,74.82,146,99.98830933,-3.93,True,,RRRULLUUU
