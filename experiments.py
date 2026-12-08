@@ -54,7 +54,8 @@ REAL = {
 
 FIELDS = ["exp", "algorithm", "label", "n", "dim", "mode", "sequence", "chain",
           "seed", "param", "energy", "time_s", "explored", "valid", "invalid",
-          "valid_pct", "pruned", "eliminated_pct", "searched_log10", "exact",
+          "valid_pct", "pruned", "pruned_pct_of_valid", "eliminated_pct",
+          "searched_log10", "exact",
           "peak_kb", "moves"]
 rows = []
 
@@ -88,7 +89,11 @@ def add_row(exp, name, prob, label, seed, r, peak, param=None):
         "time_s": round(r["time"], 4), "explored": r["explored"],
         "valid": r["valid"], "invalid": r["invalid"],
         "valid_pct": round(100 * r["valid"] / max(1, r["explored"]), 2),
-        "pruned": r.get("pruned", 0), "eliminated_pct": round(pct, 8),
+        "pruned": r.get("pruned", 0),
+        "pruned_pct_of_valid": round(100 * r.get("pruned", 0) /
+                                     max(1, r["valid"]), 2),
+        # This is an estimate against all naive walks, not measured pruning.
+        "eliminated_pct": round(pct, 8),
         "searched_log10": round(logfrac, 2), "exact": r.get("exact", False),
         "peak_kb": None if peak is None else round(peak, 1), "moves": r["moves"]})
 
@@ -251,7 +256,7 @@ def main():
     plot_by_length("explored", "Configurations explored (log scale)",
                    "explored_vs_length.png", logy=True)
     plot_by_length("valid_pct", "Valid configurations (% of explored)", "valid_vs_length.png")
-    plot_by_length("searched_log10", "log10(explored / naive search space)",
+    plot_by_length("searched_log10", "log10(explored attempts / naive walks)",
                    "searched_fraction_vs_length.png")
 
     # pruning effect

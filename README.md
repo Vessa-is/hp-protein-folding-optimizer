@@ -77,6 +77,27 @@ Për të përmirësuar efikasitetin llogaritës janë përdorur disa teknika:
 
 Hapësira teorike naive e kërkimit përdoret si pikë referimi për analizimin e kompleksitetit të problemit. Kjo hapësirë nuk është e barabartë me numrin e saktë të strukturave të vlefshme, sepse jo të gjitha ecjet në rrjetë shmangin vetë-përplasjen.
 
+### 4.1 Analiza e kompleksitetit
+
+**Formulimi.** Një zgjidhje është një ecje vetëshmangëse me `n` pika në rrjetë: aminoacidet radhazi janë fqinjë ortogonalë, asnjë qelizë nuk përdoret dy herë dhe qelizat e ndaluara shmangen. Objektivi është minimizimi i energjisë së kontakteve jo-radhazi plus, kur aktivizohet, pesha e vëllimit të kutisë kufizuese. Konfigurimet e pavlefshme nuk marrin pikë: ato refuzohen. Një hartë `qelizë → indeks aminoacidi` jep kontroll të shpejtë të përplasjes dhe të fqinjëve; lista e lëvizjeve jep një paraqitje kompakte dhe të riprodhueshme të zgjidhjes.
+
+**Pse këto metoda.** Brute Force përcakton optimumin për zinxhirë të shkurtër dhe shërben si kontroll për algoritmet e tjera. Branch & Bound përdor një kufi optimist mbi kontaktet H-H të mbetura: nëse as skenari më i mirë i mundshëm nuk mund të përmirësojë zgjidhjen aktuale, dega pritet. Ky kufi përdoret vetëm për parametrat ku ndërveprimet e tjera dhe kompaktësia nuk mund të ulin energjinë. Beam Search është i përshtatshëm për zinxhirë më të gjatë sepse mban vetëm `w` prefikse në çdo nivel. Annealing lejon përkohësisht lëvizje më të këqija për të dalë nga minimumet lokale; Genetic ruan një popullatë për eksplorim më të gjerë. Hybrid teston nëse fillimi nga Beam dhe përmirësimi me Genetic/Annealing e përmirëson rezultatin në të njëjtin buxhet.
+
+Le të jetë `n` numri i aminoacideve, `d` dimensioni (2 ose 3), `q = 2d` numri i drejtimeve, `w` gjerësia e Beam Search, `B` buxheti i vlerësimeve dhe `P` madhësia e popullatës. Kufijtë më poshtë janë për implementimin konkret. Një strukturë e plotë ka `n-1` lëvizje. Kontrolli i koordinatave dhe vlerësimi i energjisë së një strukture marrin `O(n)` kohë dhe `O(n)` memorie; shtimi i një aminoacidi te një strukturë e pjesshme përdor `delta()` në `O(1)` për `d` konstant.
+
+| Algoritmi | Koha | Memoria | Arsyeja |
+|---|---|---|---|
+| Brute Force | `O(q(q-1)^(n-2) * n)` në rastin më të keq | `O(n)` | DFS viziton një numër eksponencial prefiksesh; kontrolli përfundimtar i vëllimit ose strukturës mund të jetë linear. |
+| Branch & Bound | Po ai kufi eksponencial në rastin më të keq | `O(n)` | Kufiri i kontakteve të ardhshme pret degë në praktikë, por nuk garanton prerje për çdo sekuencë. Parallogaritja e kufirit merr `O(n²)` kohë. |
+| Beam Search | `O(n(qw log(qw) + qw*n))` | `O(wn + qw)` | Çdo nivel gjeneron deri `qw` kandidatë, i rendit dhe kopjon deri `w` harta koordinatash me deri `n` elemente. Testi i deduplikimit ndërton gjithashtu çelësa me madhësi `O(n)`. |
+| Simulated Annealing | `O(Bn)` | `O(n + B)` | Çdo lëvizje lokale, kontroll vlefshmërie dhe vlerësim mund të jetë linear; historia mund të ketë deri `B` përmirësime. |
+| Genetic Algorithm | `O(B(n + log P))` tipikisht | `O(Pn + B)` | Çdo fëmijë vlerësohet në `O(n)`; përzgjedhja e turneut është e kufizuar, ndërsa renditja e popullatës shton kosto për brez. Historia mund të rritet deri në `B`. |
+| Hybrid | Shuma e kostove të tri fazave brenda buxheteve përkatëse | Dominon Beam/GA plus historia | 30% e buxhetit i jepet Beam, 40% Genetic dhe pjesa tjetër Annealing; nuk ka garanci për rezultat më të mirë se secili algoritëm veçmas. |
+
+Për GA, një kufi më i detajuar është `O(Bn + (B/P) P log P)` kur madhësia e brezit është afërsisht `P`; provat e riparimit mund të rrisin numrin e vlerësimeve, por ato numërohen brenda `B`. Për Beam, `w` kontrollon drejtpërdrejt koston dhe memorien, duke hequr garancinë e optimalitetit. Reduktimi i simetrisë ul numrin e degëve fillestare me një faktor konstant; refuzimi i përplasjeve, deduplikimi dhe Branch & Bound mund të japin fitime të mëdha praktike, por nuk e ndryshojnë kufirin eksponencial të kërkimit ekzakt.
+
+Këto janë kufij asimptotikë, jo parashikime të sakta të sekondave. Koha dhe memoria e matur varen nga sekuenca, dendësia H, dimensioni, parametrat dhe makina. Kjo është arsyeja pse krahasohen edhe rezultatet eksperimentale. Në veçanti, kufiri `O(B(n + log P))` i GA supozon breza me madhësi rreth `P`; popullata që mbushet ngadalë ose shumë riparime mund të ndryshojnë konstantet dhe organizimin e brezave, por çdo provë e fëmijës numërohet në `B`.
+
 ## 5. Teknologjitë dhe mjetet
 
 - **Python** – implementimi i algoritmeve dhe modelimit.
@@ -161,6 +182,8 @@ py test_protein.py
 
 ## 8. Rezultatet eksperimentale
 
+**Protokolli i rezultateve të ruajtura.** `experiments.py` është konfiguruar me `QUICK = True`: sekuencat e shkallëzimit kanë gjatësi 10, 20, 30 dhe 50, me densitet H rreth 50%; algoritmet stokastike përdorin seed 0 dhe 1. Buxheti i synuar është 5,000 vlerësime. Beam Search përdor gjerësi të llogaritur nga ky buxhet, prandaj numri real i gjendjeve të provuara mund të ndryshojë; krahasimi nuk është kontroll plotësisht identik i numrit të vlerësimeve. Brute Force/Branch & Bound ekzekutohen vetëm për gjatësi të vogla ku kërkimi ekzakt është praktik. Eksperimentet e densitetit ndryshojnë sekuencën bashkë me densitetin, ndaj nuk izolojnë në mënyrë të përsosur vetëm efektin e densitetit.
+
 Eksperimentet përfshijnë:
 
 - Krahasimin e algoritmeve sipas energjisë dhe kohës së ekzekutimit.
@@ -173,6 +196,10 @@ Eksperimentet përfshijnë:
 - Analizën e efektivitetit të Branch & Bound kundrejt Brute Force.
 
 ### Rezultati i reduktimit të kërkimit
+
+Përqindjet në tabelën më poshtë janë `100 × (1 - nyjet_BnB / nyjet_Brute)` për **të njëjtën sekuencë**, jo përqindja e të gjitha strukturave teorike të eliminuara. Kolona `pruned` në CSV numëron prefikset e vlefshme ku kufiri ndaloi zgjerimin. `pruned_pct_of_valid` e ndan këtë numër me prefikset e vlefshme të vizituara nga algoritmi; nuk numëron të gjitha pasardhëset që do të kishin dalë nga degët e prera.
+
+Kolona historike `eliminated_pct` në CSV përdor `100 × (1 - explored / [q(q-1)^(n-2)])`. Ky është vetëm një krahasim me hapësirën naive të ecjeve pa kthim të menjëhershëm, **jo** një matje direkte e efektit të pruning. Për gjatësitë e mëdha, rrumbullakimi në `100.0%` fsheh dallimet; grafiku logaritmik `searched_fraction_vs_length.png` është më informues.
 
 Në eksperimentet e kryera për modelin HP, Branch & Bound dhe Brute Force kanë gjetur të njëjtën energji optimale për secilin rast të testuar.
 
@@ -194,6 +221,8 @@ Në konfigurimin eksperimental të përdorur, rezultatet mesatare të energjisë
 | Simulated Annealing | -14.5 |
 
 Vlerat më të ulëta të energjisë janë më të favorshme sipas funksionit të përdorur. Algoritmet stokastike janë ekzekutuar me dy fara të ndryshme (seeds), prandaj këto rezultate paraqesin një krahasim fillestar dhe jo një renditje përfundimtare universale.
+
+Në këtë rast Beam Search arriti energji më të ulët se Hybrid. Prandaj eksperimentet nuk dëshmojnë se kombinimi i algoritmeve përmirëson gjithmonë cilësinë. Krahasimi i energjisë vlen brenda të njëjtit model dhe të njëjtës sekuencë; energjitë e modeleve HP, Extended dhe Full kanë shkallë të ndryshme dhe nuk krahasohen drejtpërdrejt. Koha matet në ekzekutimin kryesor, kurse kulmi i memories matet me `tracemalloc` në një ekzekutim të dytë vetëm për seed 0; prandaj ato nuk janë domosdoshmërisht matje të së njëjtës provë dhe memoria nuk përfshin të gjitha alokimet jashtë Python-it.
 
 ### Grafikat
 
