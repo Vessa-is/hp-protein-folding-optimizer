@@ -6,7 +6,7 @@ Projekt akademik që implementon dhe krahason algoritme të ndryshme të optimiz
 
 Qëllimi i këtij projekti është modelimi i procesit të palosjes së proteinave si problem i optimizimit kombinatorik. Duke marrë si hyrje një sekuencë aminoacidesh, programi krijon një përfaqësim të thjeshtuar të proteinës në një rrjetë diskrete dhe kërkon konfigurime që minimizojnë funksionin e energjisë.
 
-Projekti përdor modelin HP, si dhe dy zgjerime të tij që përfshijnë ndërveprime të ngarkesave elektrike dhe një komponent të kompaktësisë strukturore.
+Projekti përdor modelin HP dhe tri zgjerime që shtojnë ndërveprime të ngarkesave elektrike, kompaktësi dhe ekspozim hidrofobik.
 
 **Shënim:** Ky është një model i thjeshtuar matematikor dhe llogaritës. Ai nuk është model biologjik i plotë dhe nuk garanton parashikimin e strukturës natyrore tredimensionale të një proteine.
 
@@ -25,13 +25,14 @@ Konfigurimet ku dy aminoacide zënë të njëjtin pozicion refuzohen.
 
 ### 2.2 Modelet e energjisë
 
-Implementimi përmban tri modele:
+Implementimi përmban katër modele:
 
 | Modeli | Ndërveprimet |
 |---|---|
 | HP | Ndërveprimet hidrofobike H-H |
 | Extended | H-H, ngarkesa të kundërta dhe të njëjta |
 | Full | Ndërveprimet e modelit Extended dhe komponenti i kompaktësisë |
+| Solvated | Full plus penalizim për faqet e ekspozuara të aminoacideve hidrofobike |
 
 Energjia më e ulët paraqet një konfigurim më të favorshëm sipas modelit të përdorur.
 
@@ -43,6 +44,7 @@ Funksioni i energjisë përfshin:
 - Ndërveprimet hidrofobike.
 - Ndërveprimet elektrostatike në modelet e zgjeruara.
 - Komponentin e kompaktësisë strukturore në modelin Full.
+- Penalizimin e ekspozimit hidrofobik në modelin Solvated: `surface ×` numrin e qelizave fqinje bosh rreth aminoacideve H. Ky është një aproksimim diskret i efektit të tretësit, jo një model fizik i kalibruar.
 
 Përplasjet dhe mbivendosjet nuk lejohen dhe refuzohen gjatë ndërtimit të strukturës.
 
@@ -54,7 +56,7 @@ Projekti implementon pesë algoritme optimizimi:
 2. **Branch & Bound:** përdor kufij energjetikë për të eliminuar degë të kërkimit që nuk mund të japin zgjidhje më të mirë. Implementimi mbështet modele të caktuara HP ku vlejnë kushtet e kufirit të përdorur.
 3. **Beam Search:** ndërton strukturën hap pas hapi dhe në çdo nivel ruan një numër të kufizuar kandidatësh më premtues.
 4. **Simulated Annealing:** përdor kërkim lokal dhe probabilitetin e pranimit të zgjidhjeve më pak të favorshme për të shmangur ngecjen në minimumet lokale.
-5. **Genetic Algorithm:** përdor popullatë zgjidhjesh, përzgjedhje, kryqëzim, mutacion dhe elitizëm.
+5. **Genetic Algorithm:** përdor popullatë zgjidhjesh, përzgjedhje, kryqëzim, riparim të pasardhësve të pavlefshëm, mutacion dhe elitizëm.
 
 ### Algoritmi Hybrid
 
@@ -79,7 +81,7 @@ Hapësira teorike naive e kërkimit përdoret si pikë referimi për analizimin 
 
 ### 4.1 Analiza e kompleksitetit
 
-**Formulimi.** Një zgjidhje është një ecje vetëshmangëse me `n` pika në rrjetë: aminoacidet radhazi janë fqinjë ortogonalë, asnjë qelizë nuk përdoret dy herë dhe qelizat e ndaluara shmangen. Objektivi është minimizimi i energjisë së kontakteve jo-radhazi plus, kur aktivizohet, pesha e vëllimit të kutisë kufizuese. Konfigurimet e pavlefshme nuk marrin pikë: ato refuzohen. Një hartë `qelizë → indeks aminoacidi` jep kontroll të shpejtë të përplasjes dhe të fqinjëve; lista e lëvizjeve jep një paraqitje kompakte dhe të riprodhueshme të zgjidhjes.
+**Formulimi.** Një zgjidhje është një ecje vetëshmangëse me `n` pika në rrjetë: aminoacidet radhazi janë fqinjë ortogonalë, asnjë qelizë nuk përdoret dy herë dhe qelizat e ndaluara shmangen. Objektivi është minimizimi i energjisë së kontakteve jo-radhazi plus, kur aktivizohen, kostoja e vëllimit të kutisë kufizuese dhe kostoja e faqeve H të ekspozuara. Konfigurimet e pavlefshme nuk marrin pikë: ato refuzohen. Një hartë `qelizë → indeks aminoacidi` jep kontroll të shpejtë të përplasjes dhe të fqinjëve; lista e lëvizjeve jep një paraqitje kompakte dhe të riprodhueshme të zgjidhjes.
 
 **Pse këto metoda.** Brute Force përcakton optimumin për zinxhirë të shkurtër dhe shërben si kontroll për algoritmet e tjera. Branch & Bound përdor një kufi optimist mbi kontaktet H-H të mbetura: nëse as skenari më i mirë i mundshëm nuk mund të përmirësojë zgjidhjen aktuale, dega pritet. Ky kufi përdoret vetëm për parametrat ku ndërveprimet e tjera dhe kompaktësia nuk mund të ulin energjinë. Beam Search është i përshtatshëm për zinxhirë më të gjatë sepse mban vetëm `w` prefikse në çdo nivel. Annealing lejon përkohësisht lëvizje më të këqija për të dalë nga minimumet lokale; Genetic ruan një popullatë për eksplorim më të gjerë. Hybrid teston nëse fillimi nga Beam dhe përmirësimi me Genetic/Annealing e përmirëson rezultatin në të njëjtin buxhet.
 
@@ -94,7 +96,7 @@ Le të jetë `n` numri i aminoacideve, `d` dimensioni (2 ose 3), `q = 2d` numri 
 | Genetic Algorithm | `O(B(n + log P))` tipikisht | `O(Pn + B)` | Çdo fëmijë vlerësohet në `O(n)`; përzgjedhja e turneut është e kufizuar, ndërsa renditja e popullatës shton kosto për brez. Historia mund të rritet deri në `B`. |
 | Hybrid | Shuma e kostove të tri fazave brenda buxheteve përkatëse | Dominon Beam/GA plus historia | 30% e buxhetit i jepet Beam, 40% Genetic dhe pjesa tjetër Annealing; nuk ka garanci për rezultat më të mirë se secili algoritëm veçmas. |
 
-Për GA, një kufi më i detajuar është `O(Bn + (B/P) P log P)` kur madhësia e brezit është afërsisht `P`; provat e riparimit mund të rrisin numrin e vlerësimeve, por ato numërohen brenda `B`. Për Beam, `w` kontrollon drejtpërdrejt koston dhe memorien, duke hequr garancinë e optimalitetit. Reduktimi i simetrisë ul numrin e degëve fillestare me një faktor konstant; refuzimi i përplasjeve, deduplikimi dhe Branch & Bound mund të japin fitime të mëdha praktike, por nuk e ndryshojnë kufirin eksponencial të kërkimit ekzakt.
+Për GA, një kufi më i detajuar është `O(Bn + (B/P) P log P)` kur madhësia e brezit është afërsisht `P`; provat e riparimit mund të rrisin numrin e vlerësimeve, por ato numërohen brenda `B`. Riparimi ruan prefiksin e prindit të parë dhe rindërton bishtin me lëvizje legale, duke preferuar drejtimet e prindit të dytë. Për Beam, `w` kontrollon drejtpërdrejt koston dhe memorien, duke hequr garancinë e optimalitetit; implementimi tani ndalon gjenerimin në kufirin `B` të provave. Reduktimi i simetrisë ul numrin e degëve fillestare me një faktor konstant; refuzimi i përplasjeve, deduplikimi dhe Branch & Bound mund të japin fitime të mëdha praktike, por nuk e ndryshojnë kufirin eksponencial të kërkimit ekzakt.
 
 Këto janë kufij asimptotikë, jo parashikime të sakta të sekondave. Koha dhe memoria e matur varen nga sekuenca, dendësia H, dimensioni, parametrat dhe makina. Kjo është arsyeja pse krahasohen edhe rezultatet eksperimentale. Në veçanti, kufiri `O(B(n + log P))` i GA supozon breza me madhësi rreth `P`; popullata që mbushet ngadalë ose shumë riparime mund të ndryshojnë konstantet dhe organizimin e brezave, por çdo provë e fëmijës numërohet në `B`.
 
@@ -119,6 +121,7 @@ Këto janë kufij asimptotikë, jo parashikime të sakta të sekondave. Koha dhe
 | `run.py` | Ndërfaqja e ekzekutimit përmes terminalit |
 | `visualize.py` | Vizualizimi i strukturave |
 | `experiments.py` | Eksperimentet dhe krahasimi i algoritmeve |
+| `robust_benchmark.py` | Krahasim i përsëritur me sekuenca të përbashkëta dhe referencë ekzakte për raste të vogla |
 | `benchmark.py` | Testet krahasuese me sekuenca benchmark |
 | `test_protein.py` | Testet e funksionalitetit dhe konsistencës |
 
@@ -166,11 +169,25 @@ Ekzekutimi me modelin Full:
 py run.py KAADK --mode full --dim 3 --budget 2000
 ```
 
+Modeli opsional Solvated, që dallon palosjet me sipërfaqe hidrofobike të ekspozuar:
+
+```bash
+py run.py ACDEFGHIKL --mode solvated --dim 3 --budget 2000
+```
+
 Ekzekutimi i eksperimenteve:
 
 ```bash
 py experiments.py
 ```
+
+Krahasimi i përsëritur me 3 sekuenca për gjatësi dhe 5 fara për algoritmet stokastike:
+
+```bash
+py robust_benchmark.py
+```
+
+Ky eksperiment ruan `results/robust/raw.csv`, `summary.csv`, `quality_and_runtime.png` dhe `model_comparison.csv`.
 
 Rezultatet e eksperimenteve ruhen në `results/final_3d/`. Parametrat dhe konfigurimi i eksperimenteve mund të ndryshohen në `experiments.py`.
 
@@ -182,7 +199,11 @@ py test_protein.py
 
 ## 8. Rezultatet eksperimentale
 
-**Protokolli i rezultateve të ruajtura.** `experiments.py` është konfiguruar me `QUICK = True`: sekuencat e shkallëzimit kanë gjatësi 10, 20, 30 dhe 50, me densitet H rreth 50%; algoritmet stokastike përdorin seed 0 dhe 1. Buxheti i synuar është 5,000 vlerësime. Beam Search përdor gjerësi të llogaritur nga ky buxhet, prandaj numri real i gjendjeve të provuara mund të ndryshojë; krahasimi nuk është kontroll plotësisht identik i numrit të vlerësimeve. Brute Force/Branch & Bound ekzekutohen vetëm për gjatësi të vogla ku kërkimi ekzakt është praktik. Eksperimentet e densitetit ndryshojnë sekuencën bashkë me densitetin, ndaj nuk izolojnë në mënyrë të përsosur vetëm efektin e densitetit.
+**Protokolli i rezultateve origjinale.** `experiments.py` është konfiguruar me `QUICK = True`: sekuencat e shkallëzimit kanë gjatësi 10, 20, 30 dhe 50, me densitet H rreth 50%; algoritmet stokastike përdorin seed 0 dhe 1. Buxheti është 5,000 prova maksimale për algoritmet heuristike, por ato mund të përdorin më pak. Brute Force/Branch & Bound ekzekutohen vetëm për gjatësi të vogla ku kërkimi ekzakt është praktik. Eksperimentet e densitetit ndryshojnë sekuencën bashkë me densitetin, ndaj nuk izolojnë në mënyrë të përsosur vetëm efektin e densitetit. Skedarët ekzistues `results/final_3d/` janë gjeneruar përpara kufirit të ri të Beam dhe riparimit të GA; ato ruhen si rezultate historike, jo si matje të versionit aktual.
+
+**Protokolli i ri.** `robust_benchmark.py` përdor 3 sekuenca të gjeneruara për secilën gjatësi 8, 10, 12, 20 dhe 40. Të gjithë algoritmet marrin të njëjtën sekuencë për çdo rast; Annealing, Genetic dhe Hybrid përsëriten me 5 fara. Beam është determinist dhe ekzekutohet një herë për sekuencë. Buxheti maksimal është 3,000 prova për algoritëm. Për gjatësitë 8 dhe 10, Brute Force llogarit optimumin dhe CSV ruan boshllëkun `energy - optimum`; çdo rezultat kontrollohet sërish për vlefshmëri dhe energji. Koha dhe kulmi i alokimeve Python maten në të njëjtin ekzekutim për secilin rresht. Kjo jep krahasim më të besueshëm se një sekuencë/farë e vetme, por 3 sekuenca për gjatësi ende nuk përfaqësojnë të gjitha proteinat.
+
+Eksperimenti shtesë `model_comparison.csv` optimizon të njëjtat tri sekuenca me gjatësi 20 në modelet HP, Full dhe Solvated. Energjitë e modeleve nuk krahasohen drejtpërdrejt, sepse kanë funksione objektivi të ndryshme; tabela raporton në vend të kësaj numrin e faqeve H të ekspozuara dhe vëllimin e kutisë. Në këto prova, penalizimi i sipërfaqes e uli mesataren e ekspozimit të GA nga 22.67 (HP) në 21.60 (Solvated), por nuk e uli për Beam (20.67 në të dy modelet). Kjo tregon se shtimi i një termi energjie nuk garanton përmirësim për çdo algoritëm e sekuencë.
 
 Eksperimentet përfshijnë:
 
@@ -239,7 +260,7 @@ Grafikat dhe të dhënat e plota gjenden në `results/final_3d/`, përfshirë:
 
 ## 9. Kufizimet dhe zhvillimet e ardhshme
 
-Modeli HP është një abstraksion i thjeshtuar i proteinave dhe nuk përfshin të gjitha ndërveprimet fizike dhe kimike që ndikojnë në strukturën reale të tyre.
+Edhe modeli Solvated mbetet një abstraksion i thjeshtuar në rrjetë; penalizimi i faqeve H të ekspozuara nuk është kalibruar me struktura eksperimentale. Këto modele nuk përfshijnë të gjitha ndërveprimet fizike dhe kimike që ndikojnë në strukturën reale të proteinave dhe nuk duhen interpretuar si parashikim biologjik me saktësi atomike.
 
 Algoritmet heuristike nuk garantojnë gjetjen e optimumit global. Branch & Bound garanton optimalitet vetëm kur plotësohen kushtet e vlefshmërisë së kufirit të implementuar dhe kërkimi përfundon plotësisht.
 

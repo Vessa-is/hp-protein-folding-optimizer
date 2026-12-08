@@ -64,7 +64,8 @@ def run_algo(name, prob, seed, budget, width=None):
     if name == "Branch & Bound":
         return branch_and_bound(prob, time_limit=BNB_TIME)
     if name == "Beam search":
-        return beam_search(prob, beam_width=width or beam_width_for_budget(prob, budget))
+        return beam_search(prob, beam_width=width or beam_width_for_budget(prob, budget),
+                           budget=budget)
     if name == "Annealing":
         return simulated_annealing(prob, budget=budget, seed=seed)
     if name == "Genetic":

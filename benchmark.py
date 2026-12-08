@@ -46,7 +46,8 @@ for dim in (2, 3):
         prob = Problem(hp_to_protein(hp_chain), dim=dim, mode="hp")
         assert prob.chain == hp_chain
         w = beam_width_for_budget(prob, BUDGET)
-        summarize(dim, "Beam search", n, known, [beam_search(prob, beam_width=w)])
+        summarize(dim, "Beam search", n, known,
+                  [beam_search(prob, beam_width=w, budget=BUDGET)])
         summarize(dim, "Annealing", n, known,
                   [simulated_annealing(prob, budget=BUDGET, seed=s) for s in range(SEEDS)])
         summarize(dim, "Genetic", n, known,

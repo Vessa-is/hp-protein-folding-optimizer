@@ -5,6 +5,43 @@
 import random
 import time
 from moves import rotate_suffix, local_move
+from protein import MOVES
+
+
+def repair_child(prob, child, cut, rng, attempts=8):
+    """Keep the first parent's prefix; regrow an overlapping tail legally.
+
+    Prefer the second parent's directions where possible. A trapped regrowth
+    restarts from the same prefix with a different random ordering.
+    """
+    prefix = child[:cut]
+    initial = prob.coords(prefix)
+    if initial is None:
+        return None
+    for _ in range(attempts):
+        occupied = set(initial)
+        cell = initial[-1]
+        tail = []
+        for desired in child[cut:]:
+            choices = list(prob.move_set)
+            rng.shuffle(choices)
+            choices.remove(desired)
+            choices.insert(0, desired)
+            selected = None
+            for move in choices:
+                dx, dy, dz = MOVES[move]
+                nxt = (cell[0] + dx, cell[1] + dy, cell[2] + dz)
+                if nxt not in occupied and nxt not in prob.forbidden:
+                    selected = move, nxt
+                    break
+            if selected is None:
+                break
+            move, cell = selected
+            occupied.add(cell)
+            tail.append(move)
+        if len(tail) == len(child) - cut:
+            return prefix + "".join(tail)
+    return None
 
 
 def genetic_algorithm(prob, budget=20000, pop_size=60, mutation_rate=0.3,
@@ -43,7 +80,7 @@ def genetic_algorithm(prob, budget=20000, pop_size=60, mutation_rate=0.3,
         if rng.random() < 0.5:
             tail = rotate_suffix(tail, rng.choice("xyz" if prob.dim == 3 else "z"),
                                  rng.randint(1, 3))
-        return a[:cut] + tail
+        return a[:cut] + tail, cut
 
     # initial population: optional seed folds (e.g. from beam search) + random folds
     pop = []
@@ -64,11 +101,17 @@ def genetic_algorithm(prob, budget=20000, pop_size=60, mutation_rate=0.3,
         new = pop[:elite]
         while len(new) < pop_size and stats["explored"] < budget:
             p1, p2 = pick(pop), pick(pop)
-            child = crossover(p1[1], p2[1])
+            child, cut = crossover(p1[1], p2[1])
             if rng.random() < mutation_rate:
                 child = local_move(prob, child, rng)
             e = evaluate(child)
-            if e is None:                        # repair: mutate a parent instead
+            if e is None and stats["explored"] < budget:
+                repaired = repair_child(prob, child, cut, rng)
+                if repaired is not None:
+                    e = evaluate(repaired)
+                    if e is not None:
+                        child = repaired
+            if e is None:                        # fallback: mutate a parent
                 for _ in range(5):
                     if stats["explored"] >= budget:
                         break

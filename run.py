@@ -56,7 +56,8 @@ def make_runner(name, prob, a):
         "beam": lambda: beam_search(
             prob,
             beam_width=width,
-            time_limit=a.time_limit
+            time_limit=a.time_limit,
+            budget=a.budget
         ),
 
         "annealing": lambda: simulated_annealing(
@@ -132,7 +133,7 @@ def main():
     ap.add_argument(
         "--params",
         default="",
-        help="e.g. hh=-2,opposite=-1,same=1,pp=0,compact=0.01"
+        help="e.g. hh=-2,opposite=-1,same=1,pp=0,compact=0.01,surface=0.2"
     )
 
     ap.add_argument(

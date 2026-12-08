@@ -5,7 +5,7 @@ from protein import Problem, to_hp, random_protein
 from brute import brute_force, branch_and_bound
 from beam import beam_search
 from annealing import simulated_annealing
-from genetic import genetic_algorithm
+from genetic import genetic_algorithm, repair_child
 from hybrid import hybrid
 
 # 1. amino acids -> H/P conversion, invalid letters rejected
@@ -40,6 +40,16 @@ assert Problem("KAAD", mode="extended", params={"opposite": -5}).energy(
 full = Problem("KAAD", mode="full")
 assert abs(full.energy(full.coords("RUL")) - (-0.8)) < 1e-9
 
+# Solvated model penalizes exposed hydrophobic lattice faces.
+solvated = Problem("AAAA", mode="solvated")
+assert abs(solvated.energy(solvated.coords("RRR")) - 3.8) < 1e-9
+assert abs(solvated.energy(solvated.coords("RUL")) - 1.4) < 1e-9
+solvated_2d = Problem("AAAA", dim=2, mode="solvated")
+assert abs(solvated_2d.energy(solvated_2d.coords("RRR")) - 2.2) < 1e-9
+solvated_beam = beam_search(solvated, beam_width=20, budget=100)
+assert solvated_beam["energy"] == solvated.energy(
+    solvated.coords(solvated_beam["moves"]))
+
 # 5. structural constraint: forbidden cell
 assert Problem("AAAA", forbidden=[(1, 1, 0)]).coords("RU") is None
 
@@ -68,6 +78,17 @@ for name, r in runs.items():
     assert r["energy"] == prob.energy(coords), name
     assert r["valid"] + r["invalid"] == r["explored"], name
 
+# 7b. Crossover repair preserves a valid prefix and returns a complete fold.
+small = Problem("AAAAAA")
+repaired = repair_child(small, "RLRRR", 1, random.Random(0))
+assert repaired is not None and repaired.startswith("R")
+assert len(repaired) == small.n - 1 and small.coords(repaired) is not None
+
+# 7c. Beam search respects a hard evaluation budget.
+limited = beam_search(prob, beam_width=200, budget=200)
+assert limited is not None and limited["explored"] <= 200
+assert prob.coords(limited["moves"]) is not None
+
 # 8. exact searches agree, Branch & Bound explores less,
 #    and symmetry reduction does not change the optimum
 for n in (8, 10):
@@ -89,5 +110,6 @@ except ValueError:
 # 10. the hybrid respects a time limit (generous margin to avoid flaky failures)
 r = hybrid(Problem(random_protein(60, 0.5, 3)), budget=10**7, seed=0, time_limit=2)
 assert r["time"] < 15, r["time"]
+assert hybrid(Problem("ACDE"), budget=1, seed=0)["explored"] == 1
 
 print("All tests passed successfully!")

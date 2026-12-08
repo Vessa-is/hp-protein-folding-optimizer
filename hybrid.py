@@ -23,6 +23,12 @@ def merge_histories(parts):
 
 
 def hybrid(prob, budget=20000, seed=None, sa_starts=3, time_limit=None):
+    if budget < 10:
+        # The three-stage split cannot initialize GA at tiny budgets.
+        result = simulated_annealing(prob, budget=budget, seed=seed,
+                                     time_limit=time_limit)
+        result["stage_energies"] = {"sa": result["energy"]}
+        return result
     start = time.time()
     b_budget = int(0.3 * budget)
     g_budget = int(0.4 * budget)
@@ -39,7 +45,7 @@ def hybrid(prob, budget=20000, seed=None, sa_starts=3, time_limit=None):
 
     # stage 1: beam search
     b = beam_search(prob, beam_width=beam_width_for_budget(prob, b_budget),
-                    time_limit=t_beam)
+                    time_limit=t_beam, budget=b_budget)
     seeds = []
     best_e, best_moves = float("inf"), None
     if b is not None:

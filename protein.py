@@ -19,11 +19,15 @@ POS_DIRS = ((1, 0, 0), (0, 1, 0), (0, 0, 1))   # each pair counted once
 
 # Energy parameters (lower energy = better fold)
 #   hh: H-H contact, opposite: +/- contact, same: +/+ or -/- contact,
-#   pp: P-P contact, compact: weight on bounding-box volume (E_structure)
+#   pp: P-P contact, compact: bounding-box volume, surface: exposed H faces
 PRESETS = {
-    "hp": {"hh": -1, "opposite": 0, "same": 0, "pp": 0, "compact": 0},
-    "extended": {"hh": -2, "opposite": -1, "same": 1, "pp": 0, "compact": 0},
-    "full": {"hh": -2, "opposite": -1, "same": 1, "pp": 0, "compact": 0.05},
+    "hp": {"hh": -1, "opposite": 0, "same": 0, "pp": 0, "compact": 0, "surface": 0},
+    "extended": {"hh": -2, "opposite": -1, "same": 1, "pp": 0,
+                 "compact": 0, "surface": 0},
+    "full": {"hh": -2, "opposite": -1, "same": 1, "pp": 0,
+             "compact": 0.05, "surface": 0},
+    "solvated": {"hh": -2, "opposite": -1, "same": 1, "pp": 0,
+                 "compact": 0.05, "surface": 0.2},
 }
 
 
@@ -218,6 +222,18 @@ class Problem:
         return pct, log_frac
 
     # ---------- energy ----------
+    def exposed_h_faces(self, coords):
+        """Count empty lattice neighbors of hydrophobic residues."""
+        occupied = set(coords)
+        exposed = 0
+        for i, (x, y, z) in enumerate(coords):
+            if self.chain[i] != "H":
+                continue
+            for dx, dy, dz in ALL_DIRS[:2 * self.dim]:
+                if (x + dx, y + dy, z + dz) not in occupied:
+                    exposed += 1
+        return exposed
+
     def energy(self, coords):
         """E = E_interaction + E_structure (overlaps never reach this point:
         they are rejected in coords(), i.e. E_collision = infinity)."""
@@ -233,6 +249,8 @@ class Problem:
                     e += table[(ti, chain[j])]
         if self.params["compact"]:
             e += self.params["compact"] * volume(coords)
+        if self.params["surface"]:
+            e += self.params["surface"] * self.exposed_h_faces(coords)
         return e
 
     def delta(self, pos, k, cell):
@@ -248,14 +266,16 @@ class Problem:
         return d
 
     def energy_scale(self):
-        vals = [abs(v) for key, v in self.params.items() if key != "compact"]
+        vals = [abs(v) for key, v in self.params.items()
+                if key not in ("compact", "surface")]
         return max(vals + [1])
 
     # ---------- bound for Branch & Bound ----------
     def bound_supported(self):
         p = self.params
         return (p["hh"] <= 0 and p["opposite"] >= 0 and p["same"] >= 0
-                and p["pp"] >= 0 and p["compact"] >= 0)
+                and p["pp"] >= 0 and p["compact"] >= 0
+                and p["surface"] >= 0)
 
     def future_contacts(self):
         """future[k] = upper bound on H-H contacts that involve beads k..n-1
